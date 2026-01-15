@@ -97,7 +97,6 @@ class FeishuFetcher {
 		};
 
 		let records = await this.getAllRecordsFromTable(url, request);
-		console.dir(records);
 		return records;
 	}
 
