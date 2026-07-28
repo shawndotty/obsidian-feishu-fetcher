@@ -13,7 +13,10 @@ class FeishuFetcher {
 	app: App;
 	vault: Vault;
 
-	constructor(private readonly fetchSource: FetchSourceSetting, app: App) {
+	constructor(
+		private readonly fetchSource: FetchSourceSetting,
+		app: App,
+	) {
 		this.appID = fetchSource.appID;
 		this.appSecret = fetchSource.appSecret;
 		this.app = app;
@@ -97,11 +100,12 @@ class FeishuFetcher {
 		};
 
 		let records = await this.getAllRecordsFromTable(url, request);
+		console.dir(records);
 		return records;
 	}
 
 	async createOrUpdateNotesInOBFromSourceTable(
-		fetchSource: FetchSourceSetting
+		fetchSource: FetchSourceSetting,
 	): Promise<void> {
 		const directoryRootPath = fetchSource.path;
 
@@ -112,7 +116,7 @@ class FeishuFetcher {
 		new Notice(
 			t("There are {{count}} files needed to be updated or created.", {
 				count: notesToCreateOrUpdate.length.toString(),
-			})
+			}),
 		);
 
 		let configDirModified = 0;
@@ -121,7 +125,7 @@ class FeishuFetcher {
 			let toDealNotes = notesToCreateOrUpdate.slice(0, 10);
 			for (let note of toDealNotes) {
 				let validFileName = this.convertToValidFileName(
-					note.Title || ""
+					note.Title || "",
 				);
 				let folderPath =
 					directoryRootPath +
@@ -141,7 +145,7 @@ class FeishuFetcher {
 							new Notice(
 								t("Failed to write file: {{error}}", {
 									error: r,
-								})
+								}),
 							);
 						});
 					configDirModified++;
@@ -159,7 +163,7 @@ class FeishuFetcher {
 				new Notice(
 					t("There are {{count}} files needed to be processed.", {
 						count: notesToCreateOrUpdate.length.toString(),
-					})
+					}),
 				);
 			} else {
 				new Notice(t("All Finished."));
