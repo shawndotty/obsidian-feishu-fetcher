@@ -52,6 +52,16 @@ If your plugin does not need CSS, delete this file.
 	flex: 1;
 }
 
+.fetch-source-attachment-badge {
+	margin-right: 8px;
+	padding: 2px 8px;
+	border: 1px solid var(--interactive-accent);
+	border-radius: 10px;
+	color: var(--text-accent);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
 .fetch-source-actions {
 	display: flex;
 	align-items: center;

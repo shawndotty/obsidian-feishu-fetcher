@@ -98,3 +98,30 @@ test('loadData() 为 null 时落到 DEFAULT_SETTINGS', async () => {
 	assert.equal(plugin.settings.fetchSources[0].name, 'Untitled');
 	assert.equal(plugin.settings.fetchSources[0].url, 'https://feishu.cn/base/...');
 });
+
+test('loadSettings 为旧源补默认关的 attachmentSync', async () => {
+	const plugin = makePlugin({
+		fetchSources: [{
+			id: 'src1', name: 'Demo', url: '', appID: '', appSecret: '', path: '', willExport: true,
+		}],
+	});
+	await plugin.loadSettings();
+	assert.deepEqual(plugin.settings.fetchSources[0].attachmentSync, { enabled: false });
+});
+
+test('saveSettings 深拷贝保留附件配置，导入/导出/复制往返不丢字段', async () => {
+	const plugin = makePlugin(null);
+	const source = {
+		id: 'src1', name: 'Demo', appID: '', appSecret: '', url: '', path: '',
+		willExport: true,
+		fieldNames: { chunks: '附件分片数' },
+		attachmentSync: { enabled: true, skipDownload: true, attachmentField: '附件格' },
+	};
+	plugin.settings = { fetchSources: [source] };
+	await plugin.saveSettings();
+	assert.deepEqual(plugin.savedData.fetchSources[0].fieldNames, { chunks: '附件分片数' });
+	assert.deepEqual(plugin.savedData.fetchSources[0].attachmentSync, {
+		enabled: true, skipDownload: true, attachmentField: '附件格',
+	});
+	assert.equal(plugin.settings.fetchSources[0].attachmentSync.enabled, true);
+});

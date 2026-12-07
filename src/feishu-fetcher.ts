@@ -1,8 +1,31 @@
-import { App, Vault, Notice, normalizePath, requestUrl } from "obsidian";
-import { FetchSourceSetting, FeishuIds, RecordFields, Record } from "./types";
+import { App, Vault, Notice, normalizePath } from "obsidian";
+import {
+	FetchSourceSetting,
+	FeishuAttachment,
+	FeishuIds,
+	RecordFields,
+	FeishuRecord,
+	DateFilterOption,
+	ResolvedAttachmentConfig,
+} from "./types";
 import { t } from "./lang/helpers";
-import { DateFilterOption } from "./types";
 import { DateFilterSuggester } from "./suggesters";
+import { resolveAttachmentConfig } from "./attachment-fields";
+import {
+	AttachmentSyncer,
+	AttachmentVault,
+	isPathUnder,
+	sanitizeExternalPath,
+	splitBaseAndExt,
+} from "./attachment-sync";
+import {
+	buildAttachmentExtra,
+	FeishuSchemaFetcher,
+} from "./feishu-schema";
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object";
+}
 
 class FeishuFetcher {
 	private appID: string;
@@ -15,7 +38,7 @@ class FeishuFetcher {
 
 	constructor(
 		private readonly fetchSource: FetchSourceSetting,
-		app: App,
+		app: App
 	) {
 		this.appID = fetchSource.appID;
 		this.appSecret = fetchSource.appSecret;
@@ -48,34 +71,41 @@ class FeishuFetcher {
 		this.apiToken = await this.getNewApiToken();
 	}
 
-	async getNewApiToken() {
-		const data = {
-			app_id: this.appID,
-			app_secret: this.appSecret,
-		};
+	async getNewApiToken(): Promise<string> {
 		const url =
 			"https://open.feishu.cn/open-apis/auth/v3/app_access_token/internal/";
-
 		try {
-			const res = await requestUrl({
-				url: url,
+			const response = await fetch(url, {
 				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify(data),
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					app_id: this.appID,
+					app_secret: this.appSecret,
+				}),
 			});
-
-			return res.json.app_access_token;
+			const data = await response.json();
+			return data.app_access_token || "";
 		} catch (error) {
-			console.error(error.message);
+			console.error(error instanceof Error ? error.message : String(error));
+			return "";
 		}
 	}
 
-	async fetchData() {
-		let dateFilterOption: DateFilterOption | null = null;
+	private uniqueNonEmpty(values: Array<string | undefined>): string[] {
+		const result: string[] = [];
+		for (const value of values) {
+			if (value && result.indexOf(value) === -1) result.push(value);
+		}
+		return result;
+	}
+
+	async fetchData(
+		config: ResolvedAttachmentConfig = resolveAttachmentConfig(
+			this.fetchSource
+		)
+	): Promise<FeishuRecord[]> {
 		const suggester = new DateFilterSuggester(this.app);
-		dateFilterOption = await new Promise<DateFilterOption>((resolve) => {
+		const dateFilterOption = await new Promise<DateFilterOption>((resolve) => {
 			suggester.onChooseItem = (item) => {
 				resolve(item);
 				return item;
@@ -83,67 +113,183 @@ class FeishuFetcher {
 			suggester.open();
 		});
 		const url = this.makeApiUrl(this.dataBaseIDs);
+		const names = config.fieldNames;
 
-		const request = {
+		// 未开附件时逐字保留现状的三列 + 服务端 UpdatedIn 过滤，零回归；
+		// 附件源按脚本口径请求基础五列 + 附件四列，且不生成服务端日期过滤。
+		const baseFields = config.enabled
+			? this.uniqueNonEmpty([
+					names.title,
+					names.md,
+					names.subFolder,
+					names.extension,
+					names.updatedTime,
+			])
+			: this.uniqueNonEmpty([names.title, names.md, names.subFolder]);
+		const fieldNames = config.enabled
+			? this.uniqueNonEmpty([
+					...baseFields,
+					names.attachment,
+					names.chunks,
+					names.size,
+					names.hash,
+			])
+			: baseFields;
+
+		const request: {
+			view_id: string;
+			field_names: string[];
+			filter?: unknown;
+		} = {
 			view_id: this.dataBaseIDs.viewId,
-			field_names: ["Title", "MD", "SubFolder"],
-			filter: {
+			field_names: fieldNames,
+		};
+		if (!config.enabled) {
+			request.filter = {
 				conditions: [
 					{
-						field_name: "UpdatedIn",
+						field_name: names.updatedTime,
 						operator: "isLessEqual",
 						value: [dateFilterOption.value.toString()],
 					},
 				],
 				conjunction: "and",
-			},
-		};
+			};
+		}
 
 		const records = await this.getAllRecordsFromTable(url, request);
-		console.dir(records);
 		return records;
 	}
 
+	/** 外部字段进文件系统前的边界校验，返回源根目录 + 已清洗的 SubFolder。 */
+	private resolveFolderPath(
+		note: RecordFields,
+		config: ResolvedAttachmentConfig,
+		directoryRootPath: string
+	): string {
+		const rawSub = (note as Record<string, unknown>)[config.fieldNames.subFolder];
+		const safeSub = sanitizeExternalPath(rawSub);
+		const folderPath = directoryRootPath + (safeSub ? `/${safeSub}` : "");
+		return isPathUnder(folderPath, directoryRootPath)
+			? folderPath
+			: directoryRootPath;
+	}
+
 	async createOrUpdateNotesInOBFromSourceTable(
-		fetchSource: FetchSourceSetting,
+		fetchSource: FetchSourceSetting
 	): Promise<void> {
 		const directoryRootPath = fetchSource.path;
+		const config = resolveAttachmentConfig(this.fetchSource);
+		const names = config.fieldNames;
+		let notesToCreateOrUpdate: FeishuRecord[] = await this.fetchData(config);
 
-		let notesToCreateOrUpdate: RecordFields[] = (
-			await this.fetchData()
-		).map((note: Record) => note.fields);
+		const schemaFetcher = new FeishuSchemaFetcher(this.apiUrlRoot);
+		const { baseId, tableId } = this.dataBaseIDs;
+		const buildExtra = async (
+			recordId: string,
+			fieldName: string,
+			fileTokens: string[],
+			attachments: FeishuAttachment[]
+		): Promise<string | null> => {
+			const schema = await schemaFetcher.fetchTableSchema(
+				this.apiToken,
+				baseId,
+				tableId
+			);
+			return buildAttachmentExtra(
+				{
+					tableId,
+					recordId,
+					attachmentField: fieldName,
+					schema,
+					schemaError: schemaFetcher.lastError,
+					attachments,
+				},
+				fileTokens
+			);
+		};
+		const syncer = config.enabled
+			? new AttachmentSyncer(this.vault as unknown as AttachmentVault, {
+					apiUrlRoot: this.apiUrlRoot,
+					getToken: () => this.apiToken,
+					buildExtra,
+			})
+			: null;
 
 		new Notice(
 			t("There are {{count}} files needed to be updated or created.", {
 				count: notesToCreateOrUpdate.length.toString(),
-			}),
+			})
 		);
 
 		while (notesToCreateOrUpdate.length > 0) {
 			const toDealNotes = notesToCreateOrUpdate.slice(0, 10);
-			for (const note of toDealNotes) {
+			for (const record of toDealNotes) {
+				const note = record.fields;
+				const titleValue = note[names.title];
 				const validFileName = this.convertToValidFileName(
-					note.Title || "",
+					typeof titleValue === "string"
+						? titleValue
+						: String(titleValue ?? "")
 				);
-				const folderPath =
-					directoryRootPath +
-					(note.SubFolder ? `/${note.SubFolder}` : "");
+				const folderPath = this.resolveFolderPath(
+					note,
+					config,
+					directoryRootPath
+				);
 				await this.createPathIfNeeded(folderPath);
+
+				const attachments = (note as Record<string, unknown>)[
+					names.attachment
+				];
+				const extensionValue = (note as Record<string, unknown>)[
+					names.extension
+				];
+				let extension =
+					typeof extensionValue === "string" ? extensionValue : "";
+				if (!extension && Array.isArray(attachments) && attachments.length) {
+					const first = attachments[0] as FeishuAttachment;
+					if (first && first.name) {
+						extension = splitBaseAndExt(first.name)[1];
+					}
+				}
+
+				if (
+					syncer &&
+					Array.isArray(attachments) &&
+					attachments.length &&
+					extension &&
+					extension !== "md"
+				) {
+					await syncer.restoreAttachmentFromRecord(
+						record.id || "",
+						note,
+						validFileName,
+						extension,
+						folderPath,
+						config
+					);
+					continue;
+				}
+
+				// .md 分支：未开附件时列名/取数字段与写盘口径逐字保留现状。
 				const noteExtension =
-					"Extension" in note ? note.Extension : "md";
+					names.extension in note && extension ? extension : "md";
 				const notePath = `${folderPath}/${validFileName}.${noteExtension}`;
 				const noteExists = await this.vault.adapter.exists(notePath);
-				const noteContent = note.MD ? note.MD : "";
+				const contentValue = note[names.md];
+				const noteContent =
+					typeof contentValue === "string" ? contentValue : "";
 				if (!noteExists) {
 					await this.vault.create(notePath, noteContent);
 				} else if (noteExists && notePath.startsWith(".")) {
 					await this.vault.adapter
 						.write(notePath, noteContent)
-						.catch((r: any) => {
+						.catch((r: unknown) => {
 							new Notice(
 								t("Failed to write file: {{error}}", {
-									error: r,
-								}),
+									error: String(r),
+								})
 							);
 						});
 				} else {
@@ -160,7 +306,7 @@ class FeishuFetcher {
 				new Notice(
 					t("There are {{count}} files needed to be processed.", {
 						count: notesToCreateOrUpdate.length.toString(),
-					}),
+					})
 				);
 			} else {
 				new Notice(t("All Finished."));
@@ -179,80 +325,100 @@ class FeishuFetcher {
 		}
 	}
 
-	async getAllRecordsFromTable(url: string, request: any): Promise<any[]> {
-		let records: any[] = [];
+	/** 原生 fetch 统一全链路；连续失败 3 次即退出，杜绝死循环。 */
+	async getAllRecordsFromTable(
+		url: string,
+		request: Record<string, unknown>
+	): Promise<FeishuRecord[]> {
+		let records: FeishuRecord[] = [];
 		let hasMore = false;
+		let consecutiveFailures = 0;
 		await this.setNewApiToken();
 
 		do {
 			try {
-				const queryUrl = url;
-				const requestConfig = {
-					url: queryUrl,
+				const response = await fetch(url, {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
 						Authorization: "Bearer " + this.apiToken,
 					},
 					body: JSON.stringify(request),
-				};
-				const response = await requestUrl(requestConfig);
-
-				if (response.json.error) {
-					new Notice(response.json.error.message);
-				} else {
-					const data = response.json;
-					records = records.concat(data.data.items);
-
-					hasMore = data.data.has_more || false;
+				});
+				const result = await response.json();
+				if (!response.ok || result.error) {
+					consecutiveFailures += 1;
+					new Notice(
+						result.error && result.error.message
+							? result.error.message
+							: `HTTP ${response.status}`
+					);
+					if (consecutiveFailures >= 3) {
+						new Notice(t("Fetch failed 3 times, aborted."));
+						break;
+					}
+					hasMore = true; // 连续失败上限内继续重试
+					continue;
 				}
+				consecutiveFailures = 0;
+				const items = (result.data && result.data.items) || [];
+				records = records.concat(items);
+				hasMore = Boolean(result.data && result.data.has_more);
 			} catch (error) {
-				new Notice(error.message);
-				hasMore = false;
+				consecutiveFailures += 1;
+				new Notice(
+					error instanceof Error ? error.message : String(error)
+				);
+				if (consecutiveFailures >= 3) {
+					new Notice(t("Fetch failed 3 times, aborted."));
+					break;
+				}
+				hasMore = true; // 连续失败上限内继续重试
 			}
 		} while (hasMore);
 
 		return this.reformatRecords(records);
 	}
 
-	reformatRecords(records: any[]): any[] {
+	/** 展平 text 字段，并把 record_id 映射为 id（extra 构造强依赖）。 */
+	reformatRecords(records: unknown[]): FeishuRecord[] {
 		if (!Array.isArray(records) || records.length === 0) {
 			return [];
 		}
-		for (let index = 0; index < records.length; index++) {
-			const fields = records[index]?.fields;
-			if (!fields) continue;
-			for (const [key, value] of Object.entries(fields)) {
-				// 处理 value 是数组且第一个元素是对象且 type 为 "text"
-				if (
-					Array.isArray(value) &&
-					value.length > 0 &&
-					typeof value[0] === "object" &&
-					value[0] !== null &&
-					"text" === (value[0] as any).type
-				) {
-					records[index].fields[key] = (value[0] as any).text;
-				}
-				// 处理 value 是对象且 type 为 1，且 value.value 是数组
-				else if (
-					value !== null &&
-					typeof value === "object" &&
-					"value" in value &&
-					"type" in value &&
-					(value as any).type === 1 &&
-					Array.isArray((value as any).value) &&
-					(value as any).value.length > 0 &&
-					typeof (value as any).value[0] === "object" &&
-					(value as any).value[0] !== null &&
-					"text" in (value as any).value[0]
-				) {
-					records[index].fields[key] = (value as any).value[0].text;
-				} else {
-					records[index].fields[key] = value;
+		const result: FeishuRecord[] = [];
+		for (const raw of records) {
+			if (!isObject(raw)) continue;
+			const record = raw as {
+				id?: string;
+				record_id?: string;
+				fields?: RecordFields;
+			};
+			if (!record.id && record.record_id) record.id = record.record_id;
+			const fields = record.fields;
+			if (fields) {
+				for (const [key, value] of Object.entries(fields)) {
+					if (
+						Array.isArray(value) &&
+						value.length > 0 &&
+						isObject(value[0]) &&
+						value[0].type === "text"
+					) {
+						fields[key] = value[0].text;
+					} else if (
+						isObject(value) &&
+						value.type === 1 &&
+						Array.isArray(value.value) &&
+						value.value.length > 0 &&
+						isObject(value.value[0]) &&
+						"text" in value.value[0]
+					) {
+						fields[key] = value.value[0].text;
+					}
 				}
 			}
+			result.push(record as FeishuRecord);
 		}
-		return records;
+		return result;
 	}
 }
 

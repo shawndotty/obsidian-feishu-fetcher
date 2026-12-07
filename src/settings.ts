@@ -262,6 +262,14 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 				cls: "fetch-source-name",
 			});
 
+			// 附件下载状态徽标（仅开启时显示，默认关的源零视觉变化）
+			if (fetchSource.attachmentSync?.enabled) {
+				cardHeader.createEl("span", {
+					text: t("Attachment download enabled"),
+					cls: "fetch-source-attachment-badge",
+				});
+			}
+
 			// 操作按钮容器
 			const actionsContainer = cardHeader.createEl("div", {
 				cls: "fetch-source-actions",

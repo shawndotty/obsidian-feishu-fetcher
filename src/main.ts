@@ -56,6 +56,10 @@ export default class ObFeishuFetcher extends Plugin {
 				if (!fetchSource.id) {
 					fetchSource.id = this.generateUniqueId();
 				}
+				// 旧源补默认关的附件配置（保守兼容，不写迁移脚本）
+				if (!fetchSource.attachmentSync) {
+					fetchSource.attachmentSync = { enabled: false };
+				}
 				// 解码apiKey
 				if (fetchSource.appID) {
 					fetchSource.appID = decodeBase64(fetchSource.appID);
@@ -70,7 +74,7 @@ export default class ObFeishuFetcher extends Plugin {
 	async saveSettings() {
 		// 保存前对apiKey编码
 		const settingsToSave = JSON.parse(JSON.stringify(this.settings));
-		settingsToSave.fetchSources.forEach((fetchSource: any) => {
+		settingsToSave.fetchSources.forEach((fetchSource: FetchSourceSetting) => {
 			if (fetchSource.appID) {
 				fetchSource.appID = encodeBase64(fetchSource.appID);
 			}

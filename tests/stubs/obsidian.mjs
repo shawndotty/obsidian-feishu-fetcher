@@ -68,6 +68,10 @@ export class Vault {
 	async modify(file, content) {
 		this.files.set(file.path, content);
 	}
+	async modifyBinary(file, data) {
+		this.writes.push({ path: file.path, data, binary: true });
+		this.files.set(file.path, data);
+	}
 	getFileByPath(path) {
 		return this.files.has(path) ? { path } : null;
 	}

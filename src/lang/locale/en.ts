@@ -75,4 +75,38 @@ export default {
 	"Your Feishu APP Secret": "Your Feishu APP Secret",
 	"Enter your APP Secret": "Enter your APP Secret",
 	"Toggle APP Secret visibility": "Toggle APP Secret visibility",
+	"Feishu attachment extra requires tableId / recordId / attachmentField":
+		"Feishu attachment extra requires tableId / recordId / attachmentField",
+	"Feishu attachment field id not found: ":
+		"Feishu attachment field id not found: ",
+	"Attachment fallback to url": "schema unavailable, falling back to attachment url",
+	"Unsafe path ignored: ": "Unsafe path ignored: ",
+	"Attachment download skipped: ": "Attachment download skipped: ",
+	"Attachment missing in field: ": "Attachment missing in field: ",
+	"Attachment fetch failed: ": "Attachment fetch failed: ",
+	"Attachment parts incomplete, missing: ":
+		"Attachment parts incomplete, missing: ",
+	"Attachment size or hash mismatch: ": "Attachment size or hash mismatch: ",
+	"Attachment restored: ": "Attachment restored: ",
+	"Fetch failed 3 times, aborted.": "Fetch failed 3 times, aborted.",
+	"Attachment Download": "Attachment Download",
+	"Enable attachment download for this fetch source":
+		"Enable attachment download for this fetch source",
+	"Field name preset": "Field name preset",
+	"IOTO English": "IOTO English",
+	"IOTO Simplified Chinese": "IOTO Simplified Chinese",
+	"IOTO Traditional Chinese": "IOTO Traditional Chinese",
+	"Title field": "Title field",
+	"MD field": "MD field",
+	"SubFolder field": "SubFolder field",
+	"Extension field": "Extension field",
+	"Updated time field": "Updated time field",
+	"Attachment field": "Attachment field",
+	"Chunks field": "Chunks field",
+	"Size field": "Size field",
+	"Hash field": "Hash field",
+	"Skip download (advanced)": "Skip download (advanced)",
+	"Skip downloading attachments, only keep parts":
+		"Skip downloading attachments, only keep parts",
+	"Attachment download enabled": "Attachment download enabled",
 };

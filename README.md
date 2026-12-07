@@ -96,6 +96,18 @@ This will be your data source. You need to create a table and set up the necessa
 4.  The plugin will prompt you to select an update time range (e.g., "Notes updated in the last day" or "All notes").
 5.  After selection, the plugin will start fetching data and create or update notes in the specified target path.
 
+### (IV) Attachment Download (Optional, Off by Default)
+
+For a Bitable that stores file attachments, open the data source's edit modal and turn on **Attachment Download**. Existing sources with the switch off keep exactly the previous behavior.
+
+1.  **Required fields**: besides `Title` / `MD` / `SubFolder`, add `Attachment`, `AttachmentChunks`, `AttachmentSize`, and `AttachmentHash` to the table. The plugin requests all nine columns for attachment sources and skips the server-side `UpdatedIn` filter (attachment tables do not have it).
+2.  **Field name presets**: choose `IOTO English` / `IOTO Simplified Chinese` / `IOTO Traditional Chinese`, or edit any of the nine column names by hand. All nine are language-dependent — in Simplified Chinese the attachment columns are `附件 / 附件分片数 / 附件大小 / 附件哈希`.
+3.  **How files are restored**: attachments named `pic.part01-03.png` … `pic.part03-03.png` are sorted by index and merged into `pic.png`; the byte size and a short hash are verified before writing. Incomplete parts are kept as-is with a notice and never merged into a wrong file; size/hash mismatches are not written at all.
+4.  **Permissions**: downloading uses the `bitablePerm` extra built from the table schema's `field_id`. If the schema is unavailable, the plugin only falls back to URLs embedded in the attachment cells and warns; otherwise it reports an error instead of silently issuing an unauthenticated request.
+5.  **Advanced**: `Skip download (advanced)` keeps only the downloaded parts and skips merging.
+
+Only downloading/restoring is implemented — there is no upload entry point. Sources with the switch off still use the original three-column fetch and the server-side date filter.
+
 ---
 
 ## Import and Export Configurations

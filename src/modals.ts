@@ -1,13 +1,29 @@
-import { Modal, Setting, setIcon } from "obsidian";
+import { App, Modal, Setting, setIcon } from "obsidian";
 import { t } from "./lang/helpers";
-import { FetchSourceSetting } from "./types";
+import { FetchSourceSetting, ResolvedFieldNames } from "./types";
+import {
+	FIELD_PRESET_NAMES,
+	resolveAttachmentConfig,
+	setAttachmentEnabled,
+	setAttachmentSkipDownload,
+	setFieldName,
+	setFieldPreset,
+} from "./attachment-fields";
+
+type TranslationKey = Parameters<typeof t>[0];
+
+const PRESET_LABELS: Record<string, TranslationKey> = {
+	"IOTO-英文": "IOTO English",
+	"IOTO-简中": "IOTO Simplified Chinese",
+	"IOTO-繁中": "IOTO Traditional Chinese",
+};
 
 export class FetchSourceEditModal extends Modal {
 	private fetchSource: FetchSourceSetting;
 	private onSave: (fetchSource: FetchSourceSetting) => void;
 
 	constructor(
-		app: any,
+		app: App,
 		fetchSource: FetchSourceSetting,
 		onSave: (fetchSource: FetchSourceSetting) => void
 	) {
@@ -162,6 +178,9 @@ export class FetchSourceEditModal extends Modal {
 					})
 			);
 
+		// 附件下载分区（九列逐源可配，默认关）
+		this.createAttachmentForm(container);
+
 		// Export Toggle
 		new Setting(container)
 			.setName(t("Include in Export"))
@@ -198,5 +217,85 @@ export class FetchSourceEditModal extends Modal {
 			.addEventListener("click", () => {
 				this.close();
 			});
+	}
+
+	/** 切预设后立即重绘表单，让九列文本框显示新列名。 */
+	private refreshForm(container: HTMLElement): void {
+		container.empty();
+		this.createForm(container);
+	}
+
+	private createAttachmentForm(container: HTMLElement): void {
+		const config = resolveAttachmentConfig(this.fetchSource);
+		const names = config.fieldNames;
+
+		new Setting(container)
+			.setName(t("Attachment Download"))
+			.setDesc(t("Enable attachment download for this fetch source"))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(config.enabled)
+					.onChange((value) => {
+						this.fetchSource = setAttachmentEnabled(
+							this.fetchSource,
+							value
+						);
+					})
+			);
+
+		new Setting(container)
+			.setName(t("Field name preset"))
+			.addDropdown((dropdown) => {
+				for (const presetName of FIELD_PRESET_NAMES) {
+					dropdown.addOption(
+						presetName,
+						t(PRESET_LABELS[presetName] || "IOTO English")
+					);
+				}
+				dropdown.onChange((value) => {
+					if (!value) return;
+					this.fetchSource = setFieldPreset(this.fetchSource, value);
+					this.refreshForm(container);
+				});
+			});
+
+		const fieldRows: Array<[keyof ResolvedFieldNames, TranslationKey]> = [
+			["title", "Title field"],
+			["md", "MD field"],
+			["subFolder", "SubFolder field"],
+			["extension", "Extension field"],
+			["updatedTime", "Updated time field"],
+			["attachment", "Attachment field"],
+			["chunks", "Chunks field"],
+			["size", "Size field"],
+			["hash", "Hash field"],
+		];
+		for (const [key, labelKey] of fieldRows) {
+			new Setting(container)
+				.setName(t(labelKey))
+				.addText((text) =>
+					text.setValue(names[key]).onChange((value) => {
+						this.fetchSource = setFieldName(
+							this.fetchSource,
+							key,
+							value
+						);
+					})
+				);
+		}
+
+		new Setting(container)
+			.setName(t("Skip download (advanced)"))
+			.setDesc(t("Skip downloading attachments, only keep parts"))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(config.skipDownload)
+					.onChange((value) => {
+						this.fetchSource = setAttachmentSkipDownload(
+							this.fetchSource,
+							value
+						);
+					})
+			);
 	}
 }
