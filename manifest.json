@@ -1,7 +1,7 @@
 {
 	"id": "obsidian-feishu-fetcher",
 	"name": "Feishu Fetcher",
-	"version": "1.0.0",
+	"version": "1.2.1",
 	"minAppVersion": "0.15.0",
 	"description": "Fetch Data From Feishu Bases to Obsdian Notes",
 	"author": "Obsidian",
