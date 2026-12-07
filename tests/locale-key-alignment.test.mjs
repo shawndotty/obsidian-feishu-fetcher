@@ -1,6 +1,6 @@
 /**
  * 词典 key 对齐用例 —— 防止「英文加了 key、翻译漏了」或「翻译里写了英文没有的 key」。
- * feishu 三语词典各 90 key（附件能力新增 29 key），但有两处 URL 形 key 不对齐（en-only / zh-only），
+ * feishu 三语词典各 82 key（本轮 UI 收敛：删 17 键、增 9 键），但有两处 URL 形 key 不对齐（en-only / zh-only），
  * 因此这里做**按白名单特征化的双向差集**，不直接断言三份 key 集合相等。
  */
 
@@ -35,10 +35,10 @@ test('发现 en / zh-cn / zh-tw 三份词典', () => {
 	assert.deepEqual(names, ['en', 'zh-cn', 'zh-tw']);
 });
 
-test('三份词典各有 90 个 key', async () => {
+test('三份词典各有 82 个 key', async () => {
 	for (const name of names) {
 		const dict = await loadDictionary(name);
-		assert.equal(Object.keys(dict).length, 90, `${name} 的 key 数`);
+		assert.equal(Object.keys(dict).length, 82, `${name} 的 key 数`);
 	}
 });
 
