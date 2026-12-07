@@ -82,7 +82,7 @@ class FeishuFetcher {
 			};
 			suggester.open();
 		});
-		let url = this.makeApiUrl(this.dataBaseIDs);
+		const url = this.makeApiUrl(this.dataBaseIDs);
 
 		const request = {
 			view_id: this.dataBaseIDs.viewId,
@@ -99,7 +99,7 @@ class FeishuFetcher {
 			},
 		};
 
-		let records = await this.getAllRecordsFromTable(url, request);
+		const records = await this.getAllRecordsFromTable(url, request);
 		console.dir(records);
 		return records;
 	}
@@ -119,15 +119,13 @@ class FeishuFetcher {
 			}),
 		);
 
-		let configDirModified = 0;
-
 		while (notesToCreateOrUpdate.length > 0) {
-			let toDealNotes = notesToCreateOrUpdate.slice(0, 10);
-			for (let note of toDealNotes) {
-				let validFileName = this.convertToValidFileName(
+			const toDealNotes = notesToCreateOrUpdate.slice(0, 10);
+			for (const note of toDealNotes) {
+				const validFileName = this.convertToValidFileName(
 					note.Title || "",
 				);
-				let folderPath =
+				const folderPath =
 					directoryRootPath +
 					(note.SubFolder ? `/${note.SubFolder}` : "");
 				await this.createPathIfNeeded(folderPath);
@@ -135,7 +133,7 @@ class FeishuFetcher {
 					"Extension" in note ? note.Extension : "md";
 				const notePath = `${folderPath}/${validFileName}.${noteExtension}`;
 				const noteExists = await this.vault.adapter.exists(notePath);
-				let noteContent = note.MD ? note.MD : "";
+				const noteContent = note.MD ? note.MD : "";
 				if (!noteExists) {
 					await this.vault.create(notePath, noteContent);
 				} else if (noteExists && notePath.startsWith(".")) {
@@ -148,9 +146,8 @@ class FeishuFetcher {
 								}),
 							);
 						});
-					configDirModified++;
 				} else {
-					let file = this.app.vault.getFileByPath(notePath);
+					const file = this.app.vault.getFileByPath(notePath);
 					if (file) {
 						await this.vault.modify(file, noteContent);
 						await new Promise((r) => setTimeout(r, 100)); // 等待元数据更新
@@ -172,7 +169,7 @@ class FeishuFetcher {
 	}
 
 	convertToValidFileName(fileName: string): string {
-		return fileName.replace(/[\/|\\:'"()（）{}<>\.\*]/g, "-").trim();
+		return fileName.replace(/[/|\\:'"()（）{}<>.*]/g, "-").trim();
 	}
 
 	async createPathIfNeeded(folderPath: string): Promise<void> {
@@ -189,7 +186,7 @@ class FeishuFetcher {
 
 		do {
 			try {
-				let queryUrl = url;
+				const queryUrl = url;
 				const requestConfig = {
 					url: queryUrl,
 					method: "POST",
