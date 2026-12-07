@@ -22,3 +22,7 @@ data.json
 .DS_Store
 
 *.zip
+
+# 发版凭据（Gitee 令牌等，禁止提交）
+.env
+.gitee-token
