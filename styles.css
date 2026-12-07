@@ -51,15 +51,12 @@ If your plugin does not need CSS, delete this file.
 	color: var(--text-normal);
 	flex: 1;
 }
-
-.fetch-source-attachment-badge {
-	margin-right: 8px;
-	padding: 2px 8px;
-	border: 1px solid var(--interactive-accent);
-	border-radius: 10px;
-	color: var(--text-accent);
-	font-size: 11px;
-	white-space: nowrap;
+/* 覆盖核心 .vertical-tab-content h3 给设置面板标题注入的 padding / margin。
+   核心选择器权重 (0,1,1) 高于 .fetch-source-name (0,1,0)，故此处升到 (0,2,0)。
+   仅归零这两项，不动 font-size/color/flex，避免带来未要求的视觉变化。 */
+.fetch-source-card .fetch-source-name {
+	padding: 0;
+	margin: 0;
 }
 
 .fetch-source-actions {
@@ -81,32 +78,6 @@ If your plugin does not need CSS, delete this file.
 
 .fetch-source-toggle-input {
 	margin: 0;
-}
-
-.fetch-source-action-btn {
-	background: none;
-	border: none;
-	padding: 4px;
-	border-radius: 4px;
-	cursor: pointer;
-	font-size: 14px;
-	transition: background-color 0.2s ease;
-}
-
-.fetch-source-action-btn:hover {
-	background-color: var(--background-modifier-hover);
-}
-
-.edit-btn:hover {
-	background-color: var(--interactive-accent-hover);
-}
-
-.copy-btn:hover {
-	background-color: var(--interactive-success-hover);
-}
-
-.delete-btn:hover {
-	background-color: var(--interactive-danger-hover);
 }
 
 .fetch-source-card-content {
@@ -133,6 +104,11 @@ If your plugin does not need CSS, delete this file.
 .info-value {
 	color: var(--text-normal);
 	word-break: break-all;
+}
+
+/* 卡片 URL 行的外链按钮更紧凑 */
+.fetch-source-info .url-open-btn {
+	padding: 2px;
 }
 
 /* 编辑模态框样式 */

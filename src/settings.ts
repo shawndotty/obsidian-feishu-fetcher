@@ -49,6 +49,7 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 							appSecret: "",
 							path: "",
 							willExport: true,
+							attachmentSync: { enabled: false },
 							id: this.plugin.generateUniqueId(), // 生成新ID
 						});
 						this.plugin.saveSettings();
@@ -262,14 +263,6 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 				cls: "fetch-source-name",
 			});
 
-			// 附件下载状态徽标（仅开启时显示，默认关的源零视觉变化）
-			if (fetchSource.attachmentSync?.enabled) {
-				cardHeader.createEl("span", {
-					text: t("Attachment download enabled"),
-					cls: "fetch-source-attachment-badge",
-				});
-			}
-
 			// 操作按钮容器
 			const actionsContainer = cardHeader.createEl("div", {
 				cls: "fetch-source-actions",
@@ -297,7 +290,7 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 
 			// 编辑按钮
 			const editBtn = actionsContainer.createEl("button", {
-				cls: "fetch-source-action-btn edit-btn",
+				cls: "clickable-icon fetch-source-action-btn edit-btn",
 				attr: {
 					"aria-label": t("Edit fetch source"),
 				},
@@ -309,7 +302,7 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 
 			// 复制按钮
 			const copyBtn = actionsContainer.createEl("button", {
-				cls: "fetch-source-action-btn copy-btn",
+				cls: "clickable-icon fetch-source-action-btn copy-btn",
 				attr: {
 					"aria-label": t("Copy fetch source settings"),
 				},
@@ -359,7 +352,7 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 
 			// 删除按钮
 			const deleteBtn = actionsContainer.createEl("button", {
-				cls: "fetch-source-action-btn delete-btn",
+				cls: "clickable-icon fetch-source-action-btn delete-btn",
 				attr: {
 					"aria-label": t("Delete fetch source"),
 				},
@@ -390,6 +383,19 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 					text: fetchSource.url,
 					cls: "info-value",
 				});
+
+				// 在浏览器中打开 URL
+				const openBtn = urlEl.createEl("button", {
+					cls: "clickable-icon fetch-source-action-btn url-open-btn",
+					attr: {
+						"aria-label": t("Open URL in browser"),
+					},
+				});
+				setIcon(openBtn, "external-link");
+				openBtn.addEventListener("click", (e) => {
+					e.stopPropagation();
+					window.open(fetchSource.url);
+				});
 			}
 
 			// Path信息
@@ -418,6 +424,18 @@ class FetchSourceSettingsTab extends PluginSettingTab {
 				});
 				keyEl.createEl("span", {
 					text: t("••••••••"),
+					cls: "info-value",
+				});
+			}
+
+			// 附件同步状态：仅开启源显示；作为卡片内容区的信息行，不再占用头部图标栏
+			if (fetchSource.attachmentSync?.enabled === true) {
+				const syncEl = cardContent.createEl("div", {
+					cls: "fetch-source-info",
+				});
+				setIcon(syncEl.createEl("span", { cls: "info-label" }), "paperclip");
+				syncEl.createEl("span", {
+					text: t("Attachment sync on"),
 					cls: "info-value",
 				});
 			}

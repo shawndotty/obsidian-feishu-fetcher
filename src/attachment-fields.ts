@@ -1,13 +1,10 @@
 /**
- * 取数字段列名：九列全部逐源可配，并给出 IOTO 英文/简中/繁中三套预设。
+ * 取数字段列名：九列默认英文，用户在编辑弹窗「高级 → 字段名称」里逐项手填。
  *
- * 与 Airtable 蓝本的关键分歧：那里把 AttachmentChunks/Size/Hash 固定英文，
- * 但 IOTO 三语里这四列同样本地化（IOTOMultiLangs.js:244-270 / 533-559 / 820-846），
- * 照搬会导致简中/繁中表的附件一条都读不到。
- *
- * 缺省值与「IOTO-英文」预设只有一处不同：updatedTime 缺省为 `UpdatedIn`
- * （当前插件的服务端日期过滤列名），保证未开附件的现有源零回归；
- * 用户显式选了预设才切换到脚本口径的 `UpdatedTime`。
+ * 旧数据里的顶层 fieldNames / attachmentSync.fieldNames / attachmentSync.attachmentField
+ * 覆盖继续生效（允许中文源表手填列名），升级后不会读不到附件；不再提供一键三语预设。
+ * updatedTime 缺省为 `UpdatedIn`（当前插件的服务端日期过滤列名），保证未开附件的
+ * 现有源零回归；需要脚本口径的 `UpdatedTime` 由用户在高级设置里手填。
  */
 import type {
 	AttachmentSyncConfig,
@@ -28,45 +25,6 @@ export const DEFAULT_FIELD_NAMES: ResolvedFieldNames = {
 	size: "AttachmentSize",
 	hash: "AttachmentHash",
 };
-
-/** IOTO 三语预设：九列全配，与 IOTOMultiLangs 的 Sync* 取值一致。 */
-export const FIELD_PRESETS: Record<string, ResolvedFieldNames> = {
-	"IOTO-英文": {
-		title: "Title",
-		md: "MD",
-		subFolder: "SubFolder",
-		extension: "Extension",
-		updatedTime: "UpdatedTime",
-		attachment: "Attachment",
-		chunks: "AttachmentChunks",
-		size: "AttachmentSize",
-		hash: "AttachmentHash",
-	},
-	"IOTO-简中": {
-		title: "标题",
-		md: "MD",
-		subFolder: "子文件夹",
-		extension: "扩展名",
-		updatedTime: "更新时间",
-		attachment: "附件",
-		chunks: "附件分片数",
-		size: "附件大小",
-		hash: "附件哈希",
-	},
-	"IOTO-繁中": {
-		title: "標題",
-		md: "MD",
-		subFolder: "子文件夾",
-		extension: "擴展名",
-		updatedTime: "更新時間",
-		attachment: "附件",
-		chunks: "附件分片數",
-		size: "附件大小",
-		hash: "附件雜湊",
-	},
-};
-
-export const FIELD_PRESET_NAMES = Object.keys(FIELD_PRESETS);
 
 /**
  * 解析逐源字段列名：顶层 fieldNames 与 attachmentSync.fieldNames 两级覆盖，
@@ -110,16 +68,6 @@ export function setFieldName(
 		delete fieldNames[key];
 	}
 	return { ...source, fieldNames };
-}
-
-/** 不可变更新：整组套用三语预设（写入顶层 fieldNames，单列手改仍可覆盖）。 */
-export function setFieldPreset(
-	source: FetchSourceSetting,
-	presetName: string
-): FetchSourceSetting {
-	const preset = FIELD_PRESETS[presetName];
-	if (!preset) return source;
-	return { ...source, fieldNames: { ...preset } };
 }
 
 /** 不可变更新：设置附件格列名（写入 attachmentSync.attachmentField）。 */

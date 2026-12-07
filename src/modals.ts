@@ -2,21 +2,11 @@ import { App, Modal, Setting, setIcon } from "obsidian";
 import { t } from "./lang/helpers";
 import { FetchSourceSetting, ResolvedFieldNames } from "./types";
 import {
-	FIELD_PRESET_NAMES,
-	resolveAttachmentConfig,
+	DEFAULT_FIELD_NAMES,
 	setAttachmentEnabled,
 	setAttachmentSkipDownload,
 	setFieldName,
-	setFieldPreset,
 } from "./attachment-fields";
-
-type TranslationKey = Parameters<typeof t>[0];
-
-const PRESET_LABELS: Record<string, TranslationKey> = {
-	"IOTO-英文": "IOTO English",
-	"IOTO-简中": "IOTO Simplified Chinese",
-	"IOTO-繁中": "IOTO Traditional Chinese",
-};
 
 export class FetchSourceEditModal extends Modal {
 	private fetchSource: FetchSourceSetting;
@@ -28,7 +18,16 @@ export class FetchSourceEditModal extends Modal {
 		onSave: (fetchSource: FetchSourceSetting) => void
 	) {
 		super(app);
-		this.fetchSource = { ...fetchSource }; // 创建副本
+		// 显式展开嵌套层：attachmentSync / fieldNames 是共享引用，浅拷贝会让「取消」也生效
+		this.fetchSource = {
+			...fetchSource,
+			attachmentSync: fetchSource.attachmentSync
+				? { ...fetchSource.attachmentSync }
+				: undefined,
+			fieldNames: fetchSource.fieldNames
+				? { ...fetchSource.fieldNames }
+				: undefined,
+		};
 		this.onSave = onSave;
 	}
 
@@ -73,6 +72,14 @@ export class FetchSourceEditModal extends Modal {
 					.onChange((value) => {
 						this.fetchSource.url = value;
 					})
+			)
+			.addExtraButton((btn) =>
+				btn
+					.setIcon("external-link")
+					.setTooltip(t("Open URL in browser"))
+					.onClick(() => {
+						if (this.fetchSource.url) window.open(this.fetchSource.url);
+					})
 			);
 
 		// APP ID设置
@@ -96,7 +103,7 @@ export class FetchSourceEditModal extends Modal {
 
 					// Create the visibility toggle button
 					const visibilityBtn = container.createEl("button", {
-						cls: "visibility-toggle-btn",
+						cls: "clickable-icon visibility-toggle-btn",
 						attr: {
 							"aria-label": t("Toggle APP ID visibility"),
 						},
@@ -141,7 +148,7 @@ export class FetchSourceEditModal extends Modal {
 
 					// Create the visibility toggle button
 					const visibilityBtn = container.createEl("button", {
-						cls: "visibility-toggle-btn",
+						cls: "clickable-icon visibility-toggle-btn",
 						attr: {
 							"aria-label": t("Toggle APP Secret visibility"),
 						},
@@ -178,7 +185,7 @@ export class FetchSourceEditModal extends Modal {
 					})
 			);
 
-		// 附件下载分区（九列逐源可配，默认关）
+		// 附件下载分区
 		this.createAttachmentForm(container);
 
 		// Export Toggle
@@ -219,77 +226,42 @@ export class FetchSourceEditModal extends Modal {
 			});
 	}
 
-	/** 切预设后立即重绘表单，让九列文本框显示新列名。 */
-	private refreshForm(container: HTMLElement): void {
-		container.empty();
-		this.createForm(container);
-	}
-
 	private createAttachmentForm(container: HTMLElement): void {
-		const config = resolveAttachmentConfig(this.fetchSource);
-		const names = config.fieldNames;
-
+		// 附件下载主开关：保留在折叠区外
 		new Setting(container)
-			.setName(t("Attachment Download"))
-			.setDesc(t("Enable attachment download for this fetch source"))
+			.setName(t("Enable attachment download"))
 			.addToggle((toggle) =>
 				toggle
-					.setValue(config.enabled)
+					.setValue(this.fetchSource.attachmentSync?.enabled === true)
 					.onChange((value) => {
 						this.fetchSource = setAttachmentEnabled(
 							this.fetchSource,
 							value
 						);
+						descEl.style.display = value ? "" : "none";
 					})
 			);
+		const descEl = container.createEl("div", {
+			cls: "setting-item-description attachment-download-description",
+			text: t(
+				"Enable this when the table uses the attachment columns: Title, Attachment, AttachmentChunks, AttachmentSize and AttachmentHash (or your custom names). Enabled sources restore attachments as files instead of .md notes."
+			),
+		});
+		descEl.style.display =
+			this.fetchSource.attachmentSync?.enabled === true ? "" : "none";
 
-		new Setting(container)
-			.setName(t("Field name preset"))
-			.addDropdown((dropdown) => {
-				for (const presetName of FIELD_PRESET_NAMES) {
-					dropdown.addOption(
-						presetName,
-						t(PRESET_LABELS[presetName] || "IOTO English")
-					);
-				}
-				dropdown.onChange((value) => {
-					if (!value) return;
-					this.fetchSource = setFieldPreset(this.fetchSource, value);
-					this.refreshForm(container);
-				});
-			});
-
-		const fieldRows: Array<[keyof ResolvedFieldNames, TranslationKey]> = [
-			["title", "Title field"],
-			["md", "MD field"],
-			["subFolder", "SubFolder field"],
-			["extension", "Extension field"],
-			["updatedTime", "Updated time field"],
-			["attachment", "Attachment field"],
-			["chunks", "Chunks field"],
-			["size", "Size field"],
-			["hash", "Hash field"],
-		];
-		for (const [key, labelKey] of fieldRows) {
-			new Setting(container)
-				.setName(t(labelKey))
-				.addText((text) =>
-					text.setValue(names[key]).onChange((value) => {
-						this.fetchSource = setFieldName(
-							this.fetchSource,
-							key,
-							value
-						);
-					})
-				);
-		}
-
-		new Setting(container)
-			.setName(t("Skip download (advanced)"))
-			.setDesc(t("Skip downloading attachments, only keep parts"))
+		// 顶层「高级」：跳过下载附件 + 内嵌字段名称
+		const advanced = container.createEl("details", {
+			cls: "fetch-source-advanced",
+		});
+		advanced.createEl("summary", { text: t("Advanced") });
+		new Setting(advanced)
+			.setName(t("Skip downloading attachments"))
 			.addToggle((toggle) =>
 				toggle
-					.setValue(config.skipDownload)
+					.setValue(
+						this.fetchSource.attachmentSync?.skipDownload === true
+					)
 					.onChange((value) => {
 						this.fetchSource = setAttachmentSkipDownload(
 							this.fetchSource,
@@ -297,5 +269,39 @@ export class FetchSourceEditModal extends Modal {
 						);
 					})
 			);
+
+		const fieldDetails = advanced.createEl("details", {
+			cls: "field-names-advanced",
+		});
+		fieldDetails.createEl("summary", { text: t("Field names") });
+		new Setting(fieldDetails).setDesc(
+			t("Leave empty to use the default column name")
+		);
+		const attachmentRelated = new Set([
+			"attachment",
+			"chunks",
+			"size",
+			"hash",
+		]);
+		for (const key of Object.keys(
+			DEFAULT_FIELD_NAMES
+		) as Array<keyof ResolvedFieldNames>) {
+			const row = new Setting(fieldDetails).setName(key);
+			if (attachmentRelated.has(key)) {
+				row.setDesc(t("Attachment-related"));
+			}
+			row.addText((text) =>
+				text
+					.setPlaceholder(DEFAULT_FIELD_NAMES[key])
+					.setValue(this.fetchSource.fieldNames?.[key] ?? "")
+					.onChange((value) => {
+						this.fetchSource = setFieldName(
+							this.fetchSource,
+							key,
+							value
+						);
+					})
+			);
+		}
 	}
 }
